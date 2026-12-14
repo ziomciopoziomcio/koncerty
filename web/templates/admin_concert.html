@@ -1,0 +1,348 @@
+{{ define "content" }}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-6"
+  x-data="{
+    copied: '',
+    qrTarget: 'control',
+    copyText(txt, label) {
+      navigator.clipboard.writeText(txt);
+      this.copied = label;
+      setTimeout(() => this.copied = '', 2000);
+    }
+  }">
+
+  <!-- Top Navigation -->
+  <header class="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-200">
+    <div>
+      <a href="/admin" class="text-xs font-semibold text-amber-700 hover:underline">&larr; Powrót do listy koncertów</a>
+      <h1 class="text-2xl font-bold text-slate-900 mt-1">{{ .Concert.Title }}</h1>
+      <p class="text-sm text-slate-500">{{ .Concert.EventDate }} • Start {{ .Concert.PlannedStartTime }} • Koniec planowany {{ .Snapshot.PlannedEndStr }} ({{ .Snapshot.TotalPlannedMinutes }} min)</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="/s/{{ .Concert.Slug }}/control" target="_blank" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
+        Sterowanie (Live)
+      </a>
+      <a href="/s/{{ .Concert.Slug }}" target="_blank" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
+        Ekran Publiczny
+      </a>
+      <a href="/s/{{ .Concert.Slug }}/backstage" target="_blank" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold">
+        Ekran Kulisy
+      </a>
+    </div>
+  </header>
+
+  {{ if eq .Flash "saved" }}
+    <div class="mt-4 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-sm text-emerald-800 font-medium">Zapisano dane koncertu.</div>
+  {{ else if eq .Flash "pin" }}
+    <div class="mt-4 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-sm text-emerald-800 font-medium">Zaktualizowano hasło / PIN sterowania sceną.</div>
+  {{ else if eq .Flash "imported" }}
+    <div class="mt-4 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-sm text-emerald-800 font-medium">Zaimportowano punkty programu.</div>
+  {{ else if eq .Flash "reset" }}
+    <div class="mt-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-sm text-amber-900 font-medium">Zresetowano przebieg koncertu do stanu PLANOWANY.</div>
+  {{ end }}
+
+  <!-- Settings & Delegation Grid -->
+  <div class="grid lg:grid-cols-3 gap-6 mt-6">
+    <!-- Concert Metadata -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+      <h2 class="text-base font-bold text-slate-900 mb-3">Dane koncertu</h2>
+      <form method="POST" action="/admin/concerts/{{ .Concert.ID }}" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Nazwa koncertu</label>
+          <input type="text" name="title" value="{{ .Concert.Title }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Podtytuł</label>
+          <input type="text" name="subtitle" value="{{ .Concert.Subtitle }}" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Data</label>
+            <input type="date" name="event_date" value="{{ .Concert.EventDate }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Start</label>
+            <input type="time" name="planned_start_time" value="{{ .Concert.PlannedStartTime }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Slug URL</label>
+          <input type="text" name="slug" value="{{ .Concert.Slug }}" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono">
+        </div>
+        <button type="submit" class="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold cursor-pointer">Zapisz zmiany</button>
+      </form>
+
+      <div class="mt-4 pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+        <form method="POST" action="/admin/concerts/{{ .Concert.ID }}/reset" onsubmit="return confirm('Zresetować przebieg koncertu i przywrócić wszystkie punkty do stanu Oczekuje?')">
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-semibold cursor-pointer">
+            Resetuj przebieg
+          </button>
+        </form>
+        <form method="POST" action="/admin/concerts/{{ .Concert.ID }}/delete" onsubmit="return confirm('Na pewno usunąć ten koncert wraz z całym programem?')">
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer">
+            Usuń koncert
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Access Delegation Box + QR -->
+    <section id="delegacja" class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+      <div class="flex flex-wrap items-start justify-between gap-6">
+        <div class="flex-1 min-w-[260px] space-y-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Delegowanie sterowania sceną (bez konta Keycloak)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Przekaż inspicjentowi lub nauczycielowi link oraz PIN/hasło, aby mógł obsługiwać koncert z telefonu za kulisami.</p>
+          </div>
+
+          <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-600">Aktualny PIN / hasło sceny:</span>
+              {{ if .Concert.ControlPIN }}
+                <span class="font-mono text-lg font-bold tracking-widest text-slate-900 bg-white border border-slate-300 px-3 py-0.5 rounded-lg">{{ .Concert.ControlPIN }}</span>
+              {{ else if .Concert.ControlPasswordHash }}
+                <span class="text-xs font-semibold text-emerald-700">Ustawione (zaszyfrowane bcrypt)</span>
+              {{ else }}
+                <span class="text-xs font-semibold text-rose-600">Nie ustawiono</span>
+              {{ end }}
+            </div>
+
+            <form method="POST" action="/admin/concerts/{{ .Concert.ID }}/password" class="flex flex-wrap gap-2">
+              <input type="text" name="control_password" placeholder="Wpisz własny PIN lub hasło..."
+                class="flex-1 min-w-[160px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-mono">
+              <button type="submit" name="action" value="set" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer">
+                Ustaw hasło
+              </button>
+              <button type="submit" name="action" value="generate" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold cursor-pointer">
+                Generuj losowy PIN
+              </button>
+            </form>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="text" readonly value="{{ .ControlURL }}" class="flex-1 min-w-[200px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-mono text-slate-700">
+              <button type="button" @click="copyText('{{ .ControlURL }}', 'control')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer">
+                <span x-show="copied !== 'control'">Kopiuj link sterowania</span>
+                <span x-show="copied === 'control'" x-cloak>Skopiowano!</span>
+              </button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input type="text" readonly value="{{ .PublicURL }}?embed=1" class="flex-1 min-w-[200px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-mono text-slate-700">
+              <button type="button" @click="copyText('{{ .PublicURL }}?embed=1', 'embed')" class="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold cursor-pointer">
+                <span x-show="copied !== 'embed'">Kopiuj link iframe (tablice)</span>
+                <span x-show="copied === 'embed'" x-cloak>Skopiowano!</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- QR Code Box -->
+        <div class="w-48 flex-shrink-0 text-center bg-slate-50 border border-slate-200 rounded-2xl p-3">
+          <div class="flex justify-center gap-1 mb-2">
+            <button type="button" @click="qrTarget='control'" :class="qrTarget==='control' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'" class="px-2 py-0.5 rounded text-[11px] font-semibold border border-slate-200 cursor-pointer">Scena</button>
+            <button type="button" @click="qrTarget='public'" :class="qrTarget==='public' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'" class="px-2 py-0.5 rounded text-[11px] font-semibold border border-slate-200 cursor-pointer">Publiczny</button>
+            <button type="button" @click="qrTarget='backstage'" :class="qrTarget==='backstage' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600'" class="px-2 py-0.5 rounded text-[11px] font-semibold border border-slate-200 cursor-pointer">Kulisy</button>
+          </div>
+          <img :src="'/admin/concerts/{{ .Concert.ID }}/qr.png?target=' + qrTarget" alt="Kod QR" class="w-40 h-40 mx-auto rounded-lg bg-white p-1 border border-slate-200">
+          <p class="text-[11px] text-slate-500 mt-1.5">Kod QR dla telefonu</p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Program Builder: Add + Bulk Import -->
+  <div class="grid lg:grid-cols-2 gap-6 mt-6">
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+      <h2 class="text-base font-bold text-slate-900 mb-3">Dodaj punkt programu</h2>
+      <form method="POST" action="/admin/concerts/{{ .Concert.ID }}/items" class="grid sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Typ punktu</label>
+          <select name="item_type" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+            <option value="PERFORMANCE">Występ</option>
+            <option value="SPEECH">Przemówienie / Zapowiedź</option>
+            <option value="BREAK">Przerwa</option>
+            <option value="TECH">Przerwa techniczna</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Czas trwania (min)</label>
+          <input type="number" name="planned_duration_minutes" value="5" min="1" max="180" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Wykonawca / nazwa punktu *</label>
+          <input type="text" name="performer_name" required placeholder="np. Jan Kowalski – fortepian" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Utwór / opis</label>
+          <input type="text" name="piece_title" placeholder="np. F. Chopin – Etiuda c-moll" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Akompaniament (opcjonalnie)</label>
+          <input type="text" name="accompanist" placeholder="np. akomp. mgr Anna Nowak" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Uwagi techniczne (tylko dla kulis i sterowania)</label>
+          <input type="text" name="notes" placeholder="np. 2 mikrofony, krzesło bez poręczy, podnóżek" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        </div>
+        <div class="sm:col-span-2">
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-sm font-semibold cursor-pointer">
+            + Dodaj do programu
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+      <h2 class="text-base font-bold text-slate-900 mb-1">Szybki import z listy / CSV</h2>
+      <p class="text-xs text-slate-500 mb-3">Wklej wiersze w formacie: <code class="bg-slate-100 px-1 rounded">Wykonawca | Utwór | Czas w min | Uwagi</code> (obsługiwane separatory: <code class="bg-slate-100 px-1 rounded">|</code>, <code class="bg-slate-100 px-1 rounded">;</code>, tabulator).</p>
+      <form method="POST" action="/admin/concerts/{{ .Concert.ID }}/items/import" class="space-y-3">
+        <textarea name="bulk_text" rows="6" placeholder="Powitanie Dyrekcji | Słowo wstępne | 5 | Mikrofon bezprzewodowy&#10;Jan Kowalski – fortepian | F. Chopin – Etiuda c-moll | 6 | Fortepian otwarty&#10;Przerwa | Przerwa dla publiczności | 10 | Strojenie"
+          class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs font-mono focus:border-amber-500 focus:outline-none"></textarea>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold cursor-pointer">
+          Importuj punkty do programu
+        </button>
+      </form>
+    </section>
+  </div>
+
+  <!-- Program Table with Drag & Drop + Inline Edit -->
+  <section class="mt-6 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-base font-bold text-slate-900">Program koncertu ({{ len .Snapshot.Items }} punktów)</h2>
+        <p class="text-xs text-slate-500">Przeciągnij wiersz lub użyj strzałek, aby zmienić kolejność. Łączny czas: <strong>{{ .Snapshot.TotalPlannedMinutes }} min</strong> (koniec ok. <strong>{{ .Snapshot.PlannedEndStr }}</strong>).</p>
+      </div>
+    </div>
+
+    {{ if not .Snapshot.Items }}
+      <div class="p-8 text-center text-sm text-slate-500">
+        Program jest jeszcze pusty. Dodaj pierwszy punkt powyżej lub wklej gotową listę.
+      </div>
+    {{ else }}
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead class="bg-slate-50 text-xs uppercase text-slate-500 border-b border-slate-200">
+            <tr>
+              <th class="py-3 px-3 w-12">#</th>
+              <th class="py-3 px-3 w-24">Plan</th>
+              <th class="py-3 px-3">Wykonawca / Utwór</th>
+              <th class="py-3 px-3 w-20">Czas</th>
+              <th class="py-3 px-3">Uwagi kulis</th>
+              <th class="py-3 px-3 w-28">Status</th>
+              <th class="py-3 px-3 text-right w-44">Akcje</th>
+            </tr>
+          </thead>
+          <tbody id="program-tbody" class="divide-y divide-slate-100">
+            {{ range $idx, $item := .Snapshot.Items }}
+              <tr draggable="true" data-id="{{ $item.ID }}" x-data="{ editing: false }"
+                class="hover:bg-slate-50/80 transition cursor-move">
+                <td class="py-3 px-3 font-mono text-xs text-slate-400">
+                  <span class="inline-block mr-1 text-slate-300">☰</span>{{ add $idx 1 }}
+                </td>
+                <td class="py-3 px-3 font-mono text-xs text-slate-600">
+                  {{ $item.PlannedStartStr }}–{{ $item.PlannedEndStr }}
+                </td>
+                <td class="py-3 px-3">
+                  <div x-show="!editing">
+                    <div class="flex items-center gap-2">
+                      <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{{ $item.TypeLabel }}</span>
+                      <span class="font-semibold text-slate-900">{{ $item.PerformerName }}</span>
+                    </div>
+                    {{ if $item.PieceTitle }}
+                      <div class="text-xs text-slate-600 mt-0.5">{{ $item.PieceTitle }}</div>
+                    {{ end }}
+                    {{ if $item.Accompanist }}
+                      <div class="text-xs text-slate-500 italic">{{ $item.Accompanist }}</div>
+                    {{ end }}
+                  </div>
+                  <form x-show="editing" x-cloak method="POST" action="/admin/concerts/{{ $.Concert.ID }}/items/{{ $item.ID }}/update" class="grid sm:grid-cols-2 gap-2 py-1">
+                    <select name="item_type" class="rounded border border-slate-300 px-2 py-1 text-xs bg-white">
+                      <option value="PERFORMANCE" {{ if eq $item.ItemType "PERFORMANCE" }}selected{{ end }}>Występ</option>
+                      <option value="SPEECH" {{ if eq $item.ItemType "SPEECH" }}selected{{ end }}>Przemówienie</option>
+                      <option value="BREAK" {{ if eq $item.ItemType "BREAK" }}selected{{ end }}>Przerwa</option>
+                      <option value="TECH" {{ if eq $item.ItemType "TECH" }}selected{{ end }}>Techniczne</option>
+                    </select>
+                    <input type="number" name="planned_duration_minutes" value="{{ $item.PlannedDurationMinutes }}" min="1" class="rounded border border-slate-300 px-2 py-1 text-xs">
+                    <input type="text" name="performer_name" value="{{ $item.PerformerName }}" required class="sm:col-span-2 rounded border border-slate-300 px-2 py-1 text-xs">
+                    <input type="text" name="piece_title" value="{{ $item.PieceTitle }}" placeholder="Utwór" class="rounded border border-slate-300 px-2 py-1 text-xs">
+                    <input type="text" name="accompanist" value="{{ $item.Accompanist }}" placeholder="Akompaniament" class="rounded border border-slate-300 px-2 py-1 text-xs">
+                    <input type="text" name="notes" value="{{ $item.Notes }}" placeholder="Uwagi techniczne" class="sm:col-span-2 rounded border border-slate-300 px-2 py-1 text-xs">
+                    <div class="sm:col-span-2 flex gap-2">
+                      <button type="submit" class="px-3 py-1 rounded bg-emerald-600 text-white text-xs font-semibold cursor-pointer">Zapisz</button>
+                      <button type="button" @click="editing=false" class="px-3 py-1 rounded bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer">Anuluj</button>
+                    </div>
+                  </form>
+                </td>
+                <td class="py-3 px-3 text-xs font-semibold text-slate-700">{{ $item.PlannedDurationMinutes }} min</td>
+                <td class="py-3 px-3 text-xs text-amber-800">{{ $item.Notes }}</td>
+                <td class="py-3 px-3">
+                  <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold
+                    {{ if eq $item.Status "ACTIVE" }}bg-emerald-100 text-emerald-800
+                    {{ else if eq $item.Status "DONE" }}bg-slate-200 text-slate-700
+                    {{ else if eq $item.Status "SKIPPED" }}bg-rose-100 text-rose-700
+                    {{ else }}bg-sky-50 text-sky-700{{ end }}">
+                    {{ $item.StatusLabel }}
+                  </span>
+                </td>
+                <td class="py-3 px-3 text-right">
+                  <div class="inline-flex items-center gap-1">
+                    <form method="POST" action="/admin/concerts/{{ $.Concert.ID }}/items/{{ $item.ID }}/move">
+                      <input type="hidden" name="dir" value="-1">
+                      <button type="submit" title="Przesuń w górę" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-xs cursor-pointer">↑</button>
+                    </form>
+                    <form method="POST" action="/admin/concerts/{{ $.Concert.ID }}/items/{{ $item.ID }}/move">
+                      <input type="hidden" name="dir" value="1">
+                      <button type="submit" title="Przesuń w dół" class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 text-xs cursor-pointer">↓</button>
+                    </form>
+                    <button type="button" @click="editing = !editing" class="px-2 py-1 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold cursor-pointer">Edytuj</button>
+                    <form method="POST" action="/admin/concerts/{{ $.Concert.ID }}/items/{{ $item.ID }}/delete" onsubmit="return confirm('Usunąć ten punkt?')">
+                      <button type="submit" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold cursor-pointer">Usuń</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            {{ end }}
+          </tbody>
+        </table>
+      </div>
+    {{ end }}
+  </section>
+</div>
+
+<script>
+(function() {
+  const tbody = document.getElementById('program-tbody');
+  if (!tbody) return;
+  let dragged = null;
+
+  tbody.addEventListener('dragstart', (e) => {
+    const tr = e.target.closest('tr');
+    if (!tr) return;
+    dragged = tr;
+    tr.classList.add('opacity-50');
+  });
+  tbody.addEventListener('dragend', () => {
+    if (dragged) dragged.classList.remove('opacity-50');
+    dragged = null;
+  });
+  tbody.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    const tr = e.target.closest('tr');
+    if (!tr || !dragged || tr === dragged) return;
+    const rect = tr.getBoundingClientRect();
+    const after = (e.clientY - rect.top) > rect.height / 2;
+    tbody.insertBefore(dragged, after ? tr.nextSibling : tr);
+  });
+  tbody.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    const ids = Array.from(tbody.querySelectorAll('tr[data-id]')).map(el => Number(el.dataset.id));
+    await fetch('/admin/concerts/{{ .Concert.ID }}/items/reorder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids })
+    });
+    window.location.reload();
+  });
+})();
+</script>
+{{ end }}

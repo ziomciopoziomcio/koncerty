@@ -1,0 +1,155 @@
+{{ define "content" }}
+<div class="h-screen w-screen overflow-hidden flex flex-col justify-between bg-slate-950 text-white {{ if .Embed }}p-3 sm:p-5{{ else }}p-5 sm:p-8{{ end }}"
+  x-data="publicDisplay({{ toJSON .Snapshot }})">
+
+  <!-- Top Bar -->
+  <header class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
+    <div class="min-w-0">
+      <div class="flex items-center gap-3">
+        <span class="px-3 py-1 rounded-full text-xs sm:text-sm font-extrabold uppercase tracking-wider"
+          :class="{
+            'bg-emerald-500 text-slate-950': snap.status === 'LIVE',
+            'bg-amber-400 text-slate-950': snap.status === 'PAUSED',
+            'bg-sky-500/20 text-sky-300 border border-sky-500/40': snap.status === 'UPCOMING',
+            'bg-slate-700 text-slate-200': snap.status === 'FINISHED'
+          }"
+          x-text="snap.status_label"></span>
+        <span class="text-sm sm:text-base text-slate-400 font-medium truncate" x-text="snap.subtitle"></span>
+      </div>
+      <h1 class="text-2xl sm:text-4xl font-black tracking-tight text-white truncate mt-1" x-text="snap.title"></h1>
+    </div>
+
+    <div class="flex items-center gap-4 sm:gap-6 flex-shrink-0">
+      <div class="px-4 py-2 rounded-2xl text-base sm:text-xl font-black tracking-wide border"
+        :class="{
+          'bg-emerald-500/20 text-emerald-300 border-emerald-500/50': snap.delay_status === 'ON_TIME',
+          'bg-rose-500/25 text-rose-200 border-rose-500/60': snap.delay_status === 'DELAYED',
+          'bg-sky-500/20 text-sky-200 border-sky-500/50': snap.delay_status === 'EARLY'
+        }">
+        <span x-text="snap.delay_badge_text"></span>
+      </div>
+      <div class="text-right">
+        <div class="font-mono text-3xl sm:text-5xl font-black tracking-tight text-white" x-text="clockStr"></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Progress Bar -->
+  <div class="py-3">
+    <div class="flex items-center justify-between text-sm sm:text-base text-slate-300 font-semibold mb-1.5">
+      <span x-text="'Ukończono ' + snap.completed_count + ' z ' + snap.effective_total_count + ' punktów'"></span>
+      <span>
+        Koniec ok. <strong class="text-white font-mono text-lg" x-text="snap.estimated_end_str"></strong>
+        <template x-if="snap.delay_minutes > 1">
+          <span class="text-amber-300 ml-1" x-text="'(plan: ' + snap.planned_end_str + ')'"></span>
+        </template>
+      </span>
+    </div>
+    <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden">
+      <div class="h-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-all duration-500"
+        :style="'width: ' + snap.progress_percent + '%'"></div>
+    </div>
+  </div>
+
+  <!-- Live Ticker Announcement -->
+  <template x-if="snap.ticker_message">
+    <div class="mb-3 rounded-2xl bg-amber-400 text-slate-950 px-5 py-3 flex items-center gap-3 shadow-lg">
+      <span class="px-2.5 py-0.5 rounded-lg bg-slate-950 text-amber-300 text-xs font-black uppercase tracking-wider">KOMUNIKAT</span>
+      <p class="text-lg sm:text-2xl font-extrabold truncate" x-text="snap.ticker_message"></p>
+    </div>
+  </template>
+
+  <!-- Main Content: Hero Card + Up Next -->
+  <main class="flex-1 min-h-0 grid lg:grid-cols-12 gap-5 py-1">
+    <!-- Hero Card: TERAZ NA SCENIE -->
+    <section class="lg:col-span-7 rounded-3xl border border-emerald-500/40 bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/30 p-6 sm:p-8 flex flex-col justify-center shadow-2xl">
+      <template x-if="snap.active_item">
+        <div>
+          <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-sm sm:text-base font-extrabold uppercase tracking-widest mb-4">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            TERAZ NA SCENIE
+          </div>
+          <h2 class="text-4xl sm:text-6xl font-black text-white leading-tight break-words" x-text="snap.active_item.performer_name"></h2>
+          <p class="text-2xl sm:text-3xl font-semibold text-amber-300 mt-4 leading-snug" x-show="snap.active_item.piece_title" x-text="snap.active_item.piece_title"></p>
+          <p class="text-xl sm:text-2xl text-slate-300 mt-3 italic" x-show="snap.active_item.accompanist" x-text="snap.active_item.accompanist"></p>
+        </div>
+      </template>
+
+      <template x-if="!snap.active_item">
+        <div class="text-center py-6">
+          <p class="text-sm sm:text-base font-extrabold uppercase tracking-widest text-amber-400 mb-3"
+            x-text="snap.status === 'UPCOMING' ? 'KONCERT WKRÓTCE SIĘ ROZPOCZNIE' : (snap.status === 'PAUSED' ? 'PRZERWA' : (snap.status === 'FINISHED' ? 'KONCERT ZAKOŃCZONY' : 'PRZERWA TECHNICZNA'))"></p>
+          <h2 class="text-3xl sm:text-5xl font-black text-white"
+            x-text="snap.status === 'FINISHED' ? 'Dziękujemy za udział w koncercie!' : (snap.next_item ? 'Za chwilę: ' + snap.next_item.performer_name : snap.title)"></h2>
+          <p class="text-xl sm:text-2xl text-slate-300 mt-3"
+            x-show="snap.status === 'UPCOMING'"
+            x-text="'Planowane rozpoczęcie o godz. ' + snap.planned_start_time"></p>
+        </div>
+      </template>
+    </section>
+
+    <!-- Up Next List -->
+    <section class="lg:col-span-5 rounded-3xl border border-slate-800 bg-slate-900/90 p-5 sm:p-6 flex flex-col min-h-0">
+      <h3 class="text-sm sm:text-base font-extrabold uppercase tracking-widest text-slate-400 mb-4">KOLEJNE PUNKTY PROGRAMU</h3>
+
+      <template x-if="snap.up_next_items && snap.up_next_items.length > 0">
+        <div class="space-y-3 flex-1 overflow-hidden">
+          <template x-for="(item, idx) in snap.up_next_items" :key="item.id">
+            <div class="rounded-2xl border p-3.5 sm:p-4 flex items-center gap-4"
+              :class="idx === 0 ? 'bg-amber-500/10 border-amber-400/40' : 'bg-slate-950/70 border-slate-800'">
+              <div class="font-mono text-xl sm:text-2xl font-black flex-shrink-0"
+                :class="idx === 0 ? 'text-amber-300' : 'text-slate-400'"
+                x-text="'~' + item.estimated_start_str"></div>
+              <div class="min-w-0 flex-1">
+                <p class="text-lg sm:text-xl font-bold text-white truncate" x-text="item.performer_name"></p>
+                <p class="text-sm sm:text-base text-slate-300 truncate" x-show="item.piece_title" x-text="item.piece_title"></p>
+                <p class="text-xs sm:text-sm text-slate-400 italic truncate" x-show="item.accompanist" x-text="item.accompanist"></p>
+              </div>
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <template x-if="!snap.up_next_items || snap.up_next_items.length === 0">
+        <div class="flex-1 flex items-center justify-center text-center text-slate-500 text-lg font-medium">
+          <span x-text="snap.status === 'FINISHED' ? 'Wszystkie punkty programu zostały zakończone.' : 'To ostatni punkt programu.'"></span>
+        </div>
+      </template>
+    </section>
+  </main>
+
+  {{ if not .Embed }}
+  <footer class="pt-3 border-t border-slate-900 flex items-center justify-between text-xs text-slate-500">
+    <span>OSM Sosnowa • koncerty.sosnowa.it</span>
+    <span>Czas lokalny: Europe/Warsaw</span>
+  </footer>
+  {{ end }}
+</div>
+
+<script>
+function publicDisplay(initialSnap) {
+  return {
+    snap: initialSnap,
+    skewMs: Date.now() - Date.parse(initialSnap.server_now_iso),
+    clockStr: initialSnap.server_clock_str.slice(0, 5),
+
+    init() {
+      this.connectSSE();
+      setInterval(() => {
+        const d = new Date(Date.now() - this.skewMs);
+        this.clockStr = d.toLocaleTimeString('pl-PL', { timeZone: 'Europe/Warsaw', hour12: false });
+      }, 1000);
+    },
+
+    connectSSE() {
+      const es = new EventSource('/api/stream/' + this.snap.slug + '?view=public');
+      es.addEventListener('state', (e) => {
+        const next = JSON.parse(e.data);
+        this.snap = next;
+        this.skewMs = Date.now() - Date.parse(next.server_now_iso);
+      });
+    }
+  };
+}
+</script>
+{{ end }}

@@ -1,0 +1,145 @@
+{{ define "content" }}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-6" x-data="{ qrModal: false, qrTitle: '', qrImg: '', qrLink: '' }">
+  <header class="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-200">
+    <div>
+      <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-amber-700">
+        <span>OSM Sosnowa</span>
+        <span>•</span>
+        <span>Panel Organizatora</span>
+      </div>
+      <h1 class="text-2xl font-bold text-slate-900 mt-1">Zarządzanie koncertami</h1>
+    </div>
+    <div class="flex items-center gap-3">
+      {{ if .User }}
+        <span class="text-sm text-slate-600">Zalogowano: <strong class="text-slate-900">{{ .User.Name }}</strong></span>
+      {{ end }}
+      <a href="/" class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-sm font-medium text-slate-700">Widok publiczny</a>
+      <form method="POST" action="/auth/logout">
+        <button type="submit" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium">Wyloguj</button>
+      </form>
+    </div>
+  </header>
+
+  <div class="grid lg:grid-cols-3 gap-6 mt-6">
+    <!-- New concert form -->
+    <section class="lg:col-span-1 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 h-fit">
+      <h2 class="text-lg font-bold text-slate-900 mb-4">Dodaj nowy koncert</h2>
+      <form method="POST" action="/admin/concerts" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Nazwa koncertu *</label>
+          <input type="text" name="title" required placeholder="np. Koncert Wiosenny 2026"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Podtytuł / miejsce</label>
+          <input type="text" name="subtitle" value="Sala Koncertowa • OSM Sosnowa"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Data *</label>
+            <input type="date" name="event_date" value="{{ .TodayDate }}" required
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Start *</label>
+            <input type="time" name="planned_start_time" value="{{ .DefaultTime }}" required
+              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-amber-500 focus:outline-none">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Identyfikator URL (slug, opcjonalnie)</label>
+          <input type="text" name="slug" placeholder="np. koncert-wiosenny-2026"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono focus:border-amber-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">PIN / hasło sterowania sceną (puste = losowy PIN)</label>
+          <input type="text" name="control_pin" placeholder="Wygeneruje się automatycznie"
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono focus:border-amber-500 focus:outline-none">
+        </div>
+        <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-sm transition cursor-pointer">
+          + Utwórz koncert
+        </button>
+      </form>
+    </section>
+
+    <!-- Concerts list -->
+    <section class="lg:col-span-2 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold text-slate-900">Lista koncertów ({{ len .Rows }})</h2>
+      </div>
+
+      {{ if not .Rows }}
+        <div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-500">
+          Nie utworzono jeszcze żadnego koncertu. Skorzystaj z formularza obok, aby dodać wydarzenie.
+        </div>
+      {{ else }}
+        <div class="space-y-3">
+          {{ range .Rows }}
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+              <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold
+                      {{ if eq .Concert.Status "LIVE" }}bg-emerald-100 text-emerald-800
+                      {{ else if eq .Concert.Status "PAUSED" }}bg-amber-100 text-amber-800
+                      {{ else if eq .Concert.Status "FINISHED" }}bg-slate-200 text-slate-700
+                      {{ else }}bg-sky-100 text-sky-800{{ end }}">
+                      {{ .Snapshot.StatusLabel }}
+                    </span>
+                    <span class="text-xs font-mono text-slate-500">{{ .Concert.EventDate }} • {{ .Concert.PlannedStartTime }} – {{ .Snapshot.PlannedEndStr }}</span>
+                    <span class="text-xs text-slate-500">({{ .Snapshot.TotalItems }} pkt, {{ .Snapshot.TotalPlannedMinutes }} min)</span>
+                  </div>
+                  <h3 class="text-lg font-bold text-slate-900 mt-1.5">
+                    <a href="/admin/concerts/{{ .Concert.ID }}" class="hover:text-amber-700">{{ .Concert.Title }}</a>
+                  </h3>
+                  <p class="text-xs text-slate-500">{{ .Concert.Subtitle }} • <span class="font-mono">/s/{{ .Concert.Slug }}</span></p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                  <a href="/admin/concerts/{{ .Concert.ID }}" class="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold">
+                    Program i ustawienia
+                  </a>
+                </div>
+              </div>
+
+              <div class="mt-4 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-2">
+                <a href="/s/{{ .Concert.Slug }}/control" target="_blank" class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold">
+                  Sterowanie (Live)
+                </a>
+                <a href="/s/{{ .Concert.Slug }}" target="_blank" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold">
+                  Ekran Publiczny
+                </a>
+                <a href="/s/{{ .Concert.Slug }}/backstage" target="_blank" class="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-semibold">
+                  Ekran Kulisy
+                </a>
+                <button type="button"
+                  @click="qrTitle='{{ .Concert.Title }}'; qrImg='/admin/concerts/{{ .Concert.ID }}/qr.png'; qrLink='{{ $.BaseURL }}/s/{{ .Concert.Slug }}/control'; qrModal=true"
+                  class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold cursor-pointer">
+                  Kod QR (Sterowanie)
+                </button>
+                {{ if .Concert.ControlPIN }}
+                  <span class="ml-auto text-xs text-slate-500">PIN sceny: <strong class="font-mono text-slate-800 bg-slate-100 px-2 py-0.5 rounded">{{ .Concert.ControlPIN }}</strong></span>
+                {{ end }}
+              </div>
+            </div>
+          {{ end }}
+        </div>
+      {{ end }}
+    </section>
+  </div>
+
+  <!-- QR Modal -->
+  <div x-show="qrModal" x-cloak class="fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4" @click.self="qrModal=false">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 text-center shadow-2xl">
+      <h3 class="text-lg font-bold text-slate-900" x-text="qrTitle"></h3>
+      <p class="text-xs text-slate-500 mt-1">Zeskanuj telefonem, aby otworzyć panel sterowania sceną</p>
+      <img :src="qrImg" alt="Kod QR sterowania" class="mx-auto my-4 w-56 h-56 rounded-xl border border-slate-200">
+      <p class="text-xs font-mono text-slate-600 break-all bg-slate-100 p-2 rounded-lg" x-text="qrLink"></p>
+      <button type="button" @click="qrModal=false" class="mt-4 w-full py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold cursor-pointer">
+        Zamknij
+      </button>
+    </div>
+  </div>
+</div>
+{{ end }}

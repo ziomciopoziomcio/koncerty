@@ -1,0 +1,320 @@
+{{ define "content" }}
+<div class="max-w-3xl mx-auto px-3 sm:px-5 py-4 pb-16"
+  x-data="stageController({{ toJSON .Snapshot }}, '/s/{{ .Concert.Slug }}')">
+
+  <!-- Top Bar -->
+  <header class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="inline-block w-2.5 h-2.5 rounded-full" :class="connected ? 'bg-emerald-400' : 'bg-rose-500 animate-pulse'"></span>
+        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400" x-text="connected ? 'Połączono na żywo' : 'Łączenie...'"></span>
+        <span class="text-[11px] font-mono text-slate-500" x-text="clockStr"></span>
+      </div>
+      <h1 class="text-lg sm:text-xl font-bold text-white leading-tight mt-0.5" x-text="snap.title"></h1>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <span class="px-3 py-1 rounded-full text-xs font-extrabold tracking-wide"
+        :class="{
+          'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40': snap.delay_status === 'ON_TIME',
+          'bg-rose-500/25 text-rose-200 border border-rose-500/50': snap.delay_status === 'DELAYED',
+          'bg-sky-500/20 text-sky-200 border border-sky-500/40': snap.delay_status === 'EARLY'
+        }"
+        x-text="snap.delay_badge_text"></span>
+      <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-800 text-slate-200" x-text="snap.status_label"></span>
+    </div>
+  </header>
+
+  <!-- Quick Links & Progress -->
+  <div class="flex flex-wrap items-center justify-between gap-2 mt-3 text-xs text-slate-400">
+    <div>
+      Postęp: <strong class="text-white" x-text="snap.completed_count + ' / ' + snap.effective_total_count"></strong>
+      • Koniec ok. <strong class="text-white" x-text="snap.estimated_end_str"></strong>
+      <template x-if="snap.manual_offset_minutes !== 0">
+        <span class="ml-1 text-amber-300" x-text="'(korekta ręczna: ' + (snap.manual_offset_minutes > 0 ? '+' : '') + snap.manual_offset_minutes + ' min)'"></span>
+      </template>
+    </div>
+    <div class="flex items-center gap-2">
+      <a href="/s/{{ .Concert.Slug }}" target="_blank" class="underline hover:text-white">Ekran Publiczny</a>
+      <a href="/s/{{ .Concert.Slug }}/backstage" target="_blank" class="underline hover:text-amber-300">Kulisy</a>
+      {{ if not .IsAdmin }}
+        <form method="POST" action="/s/{{ .Concert.Slug }}/control/logout" class="inline">
+          <button type="submit" class="underline text-rose-400 hover:text-rose-300 cursor-pointer">Wyloguj</button>
+        </form>
+      {{ else }}
+        <a href="/admin/concerts/{{ .Concert.ID }}" class="underline text-amber-400">Edycja</a>
+      {{ end }}
+    </div>
+  </div>
+
+  <!-- Active Performer Card + Timer -->
+  <section class="mt-4 rounded-3xl border p-4 sm:p-5 transition"
+    :class="isOverrun ? 'bg-rose-950/50 border-rose-500' : (snap.active_item ? 'bg-slate-900 border-emerald-500/60' : 'bg-slate-900 border-slate-800')">
+    <template x-if="snap.active_item">
+      <div>
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <span class="text-xs font-extrabold uppercase tracking-wider" :class="isOverrun ? 'text-rose-300' : 'text-emerald-400'">
+              TERAZ NA SCENIE
+            </span>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-white mt-1" x-text="snap.active_item.performer_name"></h2>
+            <p class="text-base text-slate-300 mt-0.5" x-show="snap.active_item.piece_title" x-text="snap.active_item.piece_title"></p>
+            <p class="text-sm text-slate-400 italic" x-show="snap.active_item.accompanist" x-text="snap.active_item.accompanist"></p>
+          </div>
+          <div class="text-right flex-shrink-0">
+            <div class="font-mono text-3xl sm:text-4xl font-black px-3 py-1.5 rounded-2xl"
+              :class="isOverrun ? 'bg-rose-600 text-white animate-pulse' : 'bg-slate-950 text-emerald-300'"
+              x-text="activeElapsedFormatted"></div>
+            <div class="text-xs mt-1 font-mono" :class="isOverrun ? 'text-rose-300 font-bold' : 'text-slate-400'"
+              x-text="'Plan: ' + snap.active_item.planned_duration_minutes + ' min'"></div>
+          </div>
+        </div>
+        <div x-show="snap.active_item.notes" class="mt-3 rounded-xl bg-amber-500/15 border border-amber-400/40 px-3 py-2 text-sm text-amber-200 font-medium">
+          <strong>Uwagi tech.:</strong> <span x-text="snap.active_item.notes"></span>
+        </div>
+      </div>
+    </template>
+
+    <template x-if="!snap.active_item">
+      <div class="text-center py-3">
+        <p class="text-xs font-bold uppercase tracking-widest text-slate-400" x-text="snap.status === 'UPCOMING' ? 'KONCERT OCZEKUJE NA START' : (snap.status === 'FINISHED' ? 'KONCERT ZAKOŃCZONY' : 'PRZERWA MIĘDZY PUNKTAMI')"></p>
+        <template x-if="snap.next_item">
+          <p class="text-lg font-bold text-amber-300 mt-1" x-text="'Następny: ' + snap.next_item.performer_name"></p>
+        </template>
+      </div>
+    </template>
+  </section>
+
+  <!-- Primary Touch Controls -->
+  <section class="mt-4 space-y-3">
+    <!-- UPCOMING -> Start Concert -->
+    <template x-if="snap.status === 'UPCOMING'">
+      <button type="button" @click="postAction('/start')" :disabled="busy"
+        class="w-full py-6 px-5 rounded-3xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-black text-2xl shadow-lg transition cursor-pointer">
+        ▶ ROZPOCZNIJ KONCERT
+      </button>
+    </template>
+
+    <!-- LIVE or PAUSED -->
+    <template x-if="snap.status === 'LIVE' || snap.status === 'PAUSED'">
+      <div class="space-y-3">
+        <template x-if="snap.active_item && snap.next_item">
+          <div class="space-y-2.5">
+            <button type="button" @click="postAction('/next')" :disabled="busy"
+              class="w-full py-5 px-5 rounded-3xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-black text-xl sm:text-2xl shadow-lg transition cursor-pointer">
+              ▶ ZAKOŃCZ I START NASTĘPNEGO
+            </button>
+            <button type="button" @click="postAction('/finish-current')" :disabled="busy"
+              class="w-full py-3.5 px-4 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-base border border-slate-700 transition cursor-pointer">
+              ✔ ZAKOŃCZ BIEŻĄCY (PAUZA MIĘDZY PUNKTAMI)
+            </button>
+          </div>
+        </template>
+
+        <template x-if="!snap.active_item && snap.next_item">
+          <button type="button" @click="postAction('/next')" :disabled="busy"
+            class="w-full py-6 px-5 rounded-3xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-black text-xl sm:text-2xl shadow-lg transition cursor-pointer">
+            ▶ START NASTĘPNEGO
+          </button>
+        </template>
+
+        <template x-if="snap.active_item && !snap.next_item">
+          <button type="button" @click="postAction('/finish-current')" :disabled="busy"
+            class="w-full py-5 px-5 rounded-3xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-black text-xl shadow-lg transition cursor-pointer">
+            ✔ ZAKOŃCZ OSTATNI PUNKT
+          </button>
+        </template>
+
+        <!-- Secondary Stage Actions -->
+        <div class="grid grid-cols-3 gap-2.5">
+          <button type="button" @click="postAction('/skip')" :disabled="busy || (!snap.next_item && !snap.active_item)"
+            class="py-3.5 px-2 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-40 text-amber-200 border border-amber-500/40 font-bold text-sm transition cursor-pointer">
+            ⏭ POMIŃ PUNKT
+          </button>
+          <button type="button" @click="postAction('/pause')" :disabled="busy"
+            class="py-3.5 px-2 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-bold text-sm transition cursor-pointer"
+            x-text="snap.status === 'PAUSED' ? '▶ WZNÓW' : '⏸ PAUZA'"></button>
+          <button type="button" @click="if(confirm('Zakończyć cały koncert?')) postAction('/finish')" :disabled="busy"
+            class="py-3.5 px-2 rounded-2xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/40 font-bold text-sm transition cursor-pointer">
+            🏁 KONIEC
+          </button>
+        </div>
+      </div>
+    </template>
+  </section>
+
+  <!-- Next Up Preview -->
+  <template x-if="snap.next_item">
+    <section class="mt-4 rounded-2xl bg-amber-500/10 border border-amber-400/50 p-4">
+      <div class="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-amber-300">
+        <span>NASTĘPNY W KOLEJCE</span>
+        <span class="font-mono" x-text="'~' + snap.next_item.estimated_start_str + ' (' + snap.next_item.planned_duration_minutes + ' min)'"></span>
+      </div>
+      <div class="text-lg font-bold text-white mt-1" x-text="snap.next_item.performer_name"></div>
+      <div class="text-sm text-slate-300" x-show="snap.next_item.piece_title" x-text="snap.next_item.piece_title"></div>
+      <div x-show="snap.next_item.notes" class="mt-2 text-xs text-amber-200 bg-slate-950/60 rounded-lg px-2.5 py-1.5">
+        <strong>Kulisy:</strong> <span x-text="snap.next_item.notes"></span>
+      </div>
+    </section>
+  </template>
+
+  <!-- Quick Delay Adjustment -->
+  <section class="mt-4 rounded-2xl bg-slate-900 border border-slate-800 p-4">
+    <div class="flex items-center justify-between mb-2.5">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Korekta czasu harmonogramu</h3>
+      <button type="button" x-show="snap.manual_offset_minutes !== 0" @click="postForm('/offset', { reset: '1' })"
+        class="text-xs text-amber-400 underline cursor-pointer">Zeruj korektę</button>
+    </div>
+    <div class="grid grid-cols-4 gap-2">
+      <button type="button" @click="postForm('/offset', { delta: '-5' })" class="py-3.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-200 font-extrabold text-base cursor-pointer">-5m</button>
+      <button type="button" @click="postForm('/offset', { delta: '-1' })" class="py-3.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-200 font-extrabold text-base cursor-pointer">-1m</button>
+      <button type="button" @click="postForm('/offset', { delta: '1' })" class="py-3.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-extrabold text-base cursor-pointer">+1m</button>
+      <button type="button" @click="postForm('/offset', { delta: '5' })" class="py-3.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-extrabold text-base cursor-pointer">+5m</button>
+    </div>
+  </section>
+
+  <!-- Live Ticker Banner -->
+  <section class="mt-4 rounded-2xl bg-slate-900 border border-slate-800 p-4">
+    <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Komunikat na ekranach (pasek ogłoszeń)</h3>
+    <form @submit.prevent="postForm('/ticker', { ticker_message: tickerInput })" class="flex gap-2">
+      <input type="text" x-model="tickerInput" placeholder="np. Przerwa 10 minut"
+        class="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none">
+      <button type="submit" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm cursor-pointer">Wyślij</button>
+      <button type="button" @click="tickerInput=''; postForm('/ticker', { clear: '1' })" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold cursor-pointer">Wyczyść</button>
+    </form>
+    <div class="flex flex-wrap gap-1.5 mt-2.5">
+      <button type="button" @click="tickerInput='Przerwa 10 minut'; postForm('/ticker', { ticker_message: tickerInput })" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 cursor-pointer">Przerwa 10 minut</button>
+      <button type="button" @click="tickerInput='Zapraszamy na salę koncertową'; postForm('/ticker', { ticker_message: tickerInput })" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 cursor-pointer">Zapraszamy na salę</button>
+      <button type="button" @click="tickerInput='Prosimy o wyciszenie telefonów'; postForm('/ticker', { ticker_message: tickerInput })" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 cursor-pointer">Wyciszenie telefonów</button>
+    </div>
+  </section>
+
+  <!-- Full Queue -->
+  <section class="mt-4 rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden">
+    <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+      <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Pełna lista programu</h3>
+      <span class="text-xs text-slate-500" x-text="snap.items.length + ' punktów'"></span>
+    </div>
+    <div class="divide-y divide-slate-800/80">
+      <template x-for="(item, idx) in snap.items" :key="item.id">
+        <div class="p-3.5 flex items-center justify-between gap-3"
+          :class="{
+            'bg-emerald-500/10': item.status === 'ACTIVE',
+            'opacity-45': item.status === 'DONE' || item.status === 'SKIPPED'
+          }">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 text-xs">
+              <span class="font-mono text-slate-400" x-text="(idx+1) + '.'"></span>
+              <span class="font-mono font-bold text-amber-300" x-text="'~' + item.estimated_start_str"></span>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase"
+                :class="{
+                  'bg-emerald-500/20 text-emerald-300': item.status === 'ACTIVE',
+                  'bg-slate-800 text-slate-400': item.status === 'DONE',
+                  'bg-rose-500/20 text-rose-300': item.status === 'SKIPPED',
+                  'bg-sky-500/20 text-sky-300': item.status === 'PENDING'
+                }"
+                x-text="item.status_label"></span>
+            </div>
+            <p class="font-bold text-white text-sm truncate mt-0.5" x-text="item.performer_name"></p>
+            <p class="text-xs text-slate-400 truncate" x-show="item.piece_title" x-text="item.piece_title"></p>
+            <p class="text-xs text-amber-300/90 mt-0.5" x-show="item.notes" x-text="'Uwagi: ' + item.notes"></p>
+          </div>
+          <div class="flex items-center gap-1.5 flex-shrink-0" x-show="item.status === 'PENDING'">
+            <button type="button" @click="postForm('/activate', { item_id: String(item.id) })"
+              class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold cursor-pointer">
+              Start
+            </button>
+            <button type="button" @click="postForm('/skip', { item_id: String(item.id) })"
+              class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold cursor-pointer">
+              Pomiń
+            </button>
+          </div>
+        </div>
+      </template>
+    </div>
+  </section>
+</div>
+
+<script>
+function stageController(initialSnap, basePath) {
+  return {
+    snap: initialSnap,
+    connected: false,
+    busy: false,
+    tickerInput: initialSnap.ticker_message || '',
+    skewMs: Date.now() - Date.parse(initialSnap.server_now_iso),
+    nowMs: Date.now(),
+    clockStr: initialSnap.server_clock_str,
+
+    init() {
+      this.connectSSE();
+      setInterval(() => {
+        this.nowMs = Date.now() - this.skewMs;
+        const d = new Date(this.nowMs);
+        this.clockStr = d.toLocaleTimeString('pl-PL', { timeZone: 'Europe/Warsaw', hour12: false });
+      }, 1000);
+    },
+
+    connectSSE() {
+      const es = new EventSource('/api/stream/' + this.snap.slug + '?view=control');
+      es.onopen = () => { this.connected = true; };
+      es.addEventListener('state', (e) => {
+        const next = JSON.parse(e.data);
+        this.applySnapshot(next);
+      });
+      es.onerror = () => { this.connected = false; };
+    },
+
+    applySnapshot(next) {
+      this.snap = next;
+      this.skewMs = Date.now() - Date.parse(next.server_now_iso);
+      this.connected = true;
+    },
+
+    get activeElapsedSeconds() {
+      if (!this.snap.active_item || !this.snap.active_item.actual_start_iso) return 0;
+      const startMs = Date.parse(this.snap.active_item.actual_start_iso);
+      return Math.max(0, Math.floor((this.nowMs - startMs) / 1000));
+    },
+
+    get isOverrun() {
+      if (!this.snap.active_item) return false;
+      return this.activeElapsedSeconds > (this.snap.active_item.planned_duration_minutes * 60);
+    },
+
+    get activeElapsedFormatted() {
+      const s = this.activeElapsedSeconds;
+      const m = Math.floor(s / 60);
+      const sec = s % 60;
+      return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+    },
+
+    async postAction(suffix) {
+      return this.postForm(suffix, {});
+    },
+
+    async postForm(suffix, params) {
+      this.busy = true;
+      try {
+        const body = new URLSearchParams(params);
+        const res = await fetch(basePath + '/control' + suffix, {
+          method: 'POST',
+          headers: { 'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: body.toString()
+        });
+        if (res.status === 401) {
+          window.location.reload();
+          return;
+        }
+        if (res.ok) {
+          const next = await res.json();
+          this.applySnapshot(next);
+        }
+      } finally {
+        this.busy = false;
+      }
+    }
+  };
+}
+</script>
+{{ end }}

@@ -1,0 +1,69 @@
+{{ define "content" }}
+<div class="max-w-5xl mx-auto px-4 py-8">
+  <header class="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-slate-800">
+    <div>
+      <p class="text-xs font-semibold uppercase tracking-widest text-amber-400">OSM Sosnowa</p>
+      <h1 class="text-2xl sm:text-3xl font-bold text-white mt-1">System Obsługi Koncertów</h1>
+    </div>
+    <div class="flex items-center gap-3">
+      <a href="/admin" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-sm transition">
+        Panel Organizatora
+      </a>
+    </div>
+  </header>
+
+  <main class="mt-8">
+    <h2 class="text-lg font-semibold text-slate-300 mb-4">Wydarzenia i koncerty</h2>
+
+    {{ if not .Cards }}
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center text-slate-400">
+        Brak zaplanowanych koncertów. Przejdź do <a href="/admin" class="text-amber-400 underline">Panelu Organizatora</a>, aby dodać pierwszy koncert.
+      </div>
+    {{ else }}
+      <div class="grid gap-4 sm:grid-cols-2">
+        {{ range .Cards }}
+          <div class="rounded-2xl border {{ if eq .Snapshot.Status "LIVE" }}border-emerald-500/60 bg-slate-900{{ else }}border-slate-800 bg-slate-900/70{{ end }} p-5 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold
+                  {{ if eq .Snapshot.Status "LIVE" }}bg-emerald-500/20 text-emerald-300 border border-emerald-500/40
+                  {{ else if eq .Snapshot.Status "PAUSED" }}bg-amber-500/20 text-amber-300 border border-amber-500/40
+                  {{ else if eq .Snapshot.Status "FINISHED" }}bg-slate-700 text-slate-300
+                  {{ else }}bg-sky-500/20 text-sky-300 border border-sky-500/30{{ end }}">
+                  {{ .Snapshot.StatusLabel }}
+                </span>
+                <span class="text-xs text-slate-400 font-mono">{{ .Snapshot.EventDate }} • {{ .Snapshot.PlannedStartTime }}</span>
+              </div>
+              <h3 class="text-xl font-bold text-white">{{ .Snapshot.Title }}</h3>
+              {{ if .Snapshot.Subtitle }}
+                <p class="text-sm text-slate-400 mt-0.5">{{ .Snapshot.Subtitle }}</p>
+              {{ end }}
+              {{ if .Snapshot.ActiveItem }}
+                <div class="mt-3 rounded-xl bg-slate-950/80 border border-slate-800 p-3">
+                  <p class="text-[11px] uppercase tracking-wider text-emerald-400 font-semibold">Teraz na scenie</p>
+                  <p class="text-sm font-semibold text-white mt-0.5">{{ .Snapshot.ActiveItem.PerformerName }}</p>
+                  {{ if .Snapshot.ActiveItem.PieceTitle }}
+                    <p class="text-xs text-slate-400">{{ .Snapshot.ActiveItem.PieceTitle }}</p>
+                  {{ end }}
+                </div>
+              {{ end }}
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-800/80">
+              <a href="/s/{{ .Snapshot.Slug }}" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition">
+                Ekran Publiczny
+              </a>
+              <a href="/s/{{ .Snapshot.Slug }}/backstage" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-xs font-semibold transition">
+                Ekran Kulisy
+              </a>
+              <a href="/s/{{ .Snapshot.Slug }}/control" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 text-xs font-semibold transition">
+                Sterowanie
+              </a>
+            </div>
+          </div>
+        {{ end }}
+      </div>
+    {{ end }}
+  </main>
+</div>
+{{ end }}

@@ -1,0 +1,16 @@
+services:
+  koncerty:
+    build: .
+    container_name: koncerty-sosnowa
+    restart: unless-stopped
+    ports:
+      - "8095:8080"
+    env_file:
+      - .env
+    environment:
+      - PORT=8080
+      - DB_PATH=/app/data/koncerty.db
+      - TZ=Europe/Warsaw
+    volumes:
+      - ./data:/app/data
+      - ./ca-bundle.crt:/etc/ssl/certs/ca-certificates.crt:ro

@@ -1,0 +1,211 @@
+{{ define "content" }}
+<div class="min-h-screen bg-slate-950 text-slate-100 p-4 sm:p-6 flex flex-col gap-5"
+  x-data="backstageDisplay({{ toJSON .Snapshot }})">
+
+  <!-- Top Bar -->
+  <header class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-amber-400 text-slate-950">EKRAN KULISY</span>
+        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-800 text-slate-200" x-text="snap.status_label"></span>
+        <span class="text-xs text-slate-400" x-text="'Postęp: ' + snap.completed_count + '/' + snap.effective_total_count + ' • Koniec ok. ' + snap.estimated_end_str"></span>
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-black text-white mt-1" x-text="snap.title"></h1>
+    </div>
+
+    <div class="flex items-center gap-4">
+      <div class="px-3.5 py-1.5 rounded-xl text-sm sm:text-base font-extrabold border"
+        :class="{
+          'bg-emerald-500/20 text-emerald-300 border-emerald-500/50': snap.delay_status === 'ON_TIME',
+          'bg-rose-500/25 text-rose-200 border-rose-500/60': snap.delay_status === 'DELAYED',
+          'bg-sky-500/20 text-sky-200 border-sky-500/50': snap.delay_status === 'EARLY'
+        }"
+        x-text="snap.delay_badge_text"></div>
+      <div class="font-mono text-3xl sm:text-4xl font-black text-white" x-text="clockStr"></div>
+    </div>
+  </header>
+
+  <!-- Live Ticker -->
+  <template x-if="snap.ticker_message">
+    <div class="rounded-2xl bg-amber-400 text-slate-950 px-4 py-2.5 flex items-center gap-3">
+      <span class="px-2 py-0.5 rounded bg-slate-950 text-amber-300 text-xs font-black uppercase">KOMUNIKAT</span>
+      <p class="text-base sm:text-xl font-extrabold" x-text="snap.ticker_message"></p>
+    </div>
+  </template>
+
+  <!-- 3 Stage Cards -->
+  <div class="grid lg:grid-cols-3 gap-4">
+    <!-- 1. NA SCENIE -->
+    <section class="rounded-3xl border p-5 flex flex-col justify-between"
+      :class="isOverrun ? 'bg-rose-950/60 border-rose-500' : 'bg-slate-900 border-emerald-500/60'">
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <span class="px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider"
+            :class="isOverrun ? 'bg-rose-500 text-white' : 'bg-emerald-500 text-slate-950'">
+            NA SCENIE
+          </span>
+          <template x-if="snap.active_item">
+            <span class="font-mono text-xl font-black" :class="isOverrun ? 'text-rose-300 animate-pulse' : 'text-emerald-300'"
+              x-text="timerText"></span>
+          </template>
+        </div>
+        <template x-if="snap.active_item">
+          <div>
+            <h2 class="text-2xl sm:text-3xl font-black text-white" x-text="snap.active_item.performer_name"></h2>
+            <p class="text-base text-slate-300 mt-1" x-show="snap.active_item.piece_title" x-text="snap.active_item.piece_title"></p>
+            <p class="text-sm text-slate-400 italic mt-0.5" x-show="snap.active_item.accompanist" x-text="snap.active_item.accompanist"></p>
+          </div>
+        </template>
+        <template x-if="!snap.active_item">
+          <p class="text-lg font-bold text-slate-400 py-4">Scena wolna / przerwa</p>
+        </template>
+      </div>
+      <template x-if="snap.active_item && snap.active_item.notes">
+        <div class="mt-4 rounded-xl bg-slate-950/90 border border-slate-700 p-3 text-sm text-amber-200">
+          <strong class="uppercase text-xs text-amber-400 block mb-0.5">Uwagi techniczne:</strong>
+          <span x-text="snap.active_item.notes"></span>
+        </div>
+      </template>
+    </section>
+
+    <!-- 2. PRZYGOTOWAĆ SIĘ (NASTĘPNY) - Highlighted Yellow -->
+    <section class="rounded-3xl border-2 border-amber-400 bg-amber-400/15 p-5 flex flex-col justify-between shadow-lg">
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <span class="px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black uppercase tracking-wider">
+            PRZYGOTOWAĆ SIĘ (NASTĘPNY)
+          </span>
+          <template x-if="snap.next_item">
+            <span class="font-mono text-lg font-black text-amber-300" x-text="'~' + snap.next_item.estimated_start_str"></span>
+          </template>
+        </div>
+        <template x-if="snap.next_item">
+          <div>
+            <h2 class="text-2xl sm:text-3xl font-black text-white" x-text="snap.next_item.performer_name"></h2>
+            <p class="text-base text-amber-100 mt-1" x-show="snap.next_item.piece_title" x-text="snap.next_item.piece_title"></p>
+            <p class="text-sm text-amber-200/80 italic mt-0.5" x-show="snap.next_item.accompanist" x-text="snap.next_item.accompanist"></p>
+          </div>
+        </template>
+        <template x-if="!snap.next_item">
+          <p class="text-lg font-bold text-amber-200/70 py-4">Brak kolejnych wykonawców</p>
+        </template>
+      </div>
+      <template x-if="snap.next_item && snap.next_item.notes">
+        <div class="mt-4 rounded-xl bg-slate-950/90 border border-amber-400/60 p-3 text-sm text-amber-200 font-semibold">
+          <strong class="uppercase text-xs text-amber-400 block mb-0.5">Przygotowanie techniczne:</strong>
+          <span x-text="snap.next_item.notes"></span>
+        </div>
+      </template>
+    </section>
+
+    <!-- 3. ZA CHWILĘ (3. w kolejce) -->
+    <section class="rounded-3xl border border-slate-700 bg-slate-900 p-5 flex flex-col justify-between">
+      <div>
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <span class="px-3 py-1 rounded-full bg-slate-800 text-slate-200 text-xs font-black uppercase tracking-wider">
+            ZA CHWILĘ (3. W KOLEJCE)
+          </span>
+          <template x-if="snap.third_item">
+            <span class="font-mono text-lg font-bold text-slate-300" x-text="'~' + snap.third_item.estimated_start_str"></span>
+          </template>
+        </div>
+        <template x-if="snap.third_item">
+          <div>
+            <h2 class="text-2xl font-extrabold text-white" x-text="snap.third_item.performer_name"></h2>
+            <p class="text-base text-slate-300 mt-1" x-show="snap.third_item.piece_title" x-text="snap.third_item.piece_title"></p>
+            <p class="text-sm text-slate-400 italic mt-0.5" x-show="snap.third_item.accompanist" x-text="snap.third_item.accompanist"></p>
+          </div>
+        </template>
+        <template x-if="!snap.third_item">
+          <p class="text-base font-semibold text-slate-500 py-4">—</p>
+        </template>
+      </div>
+      <template x-if="snap.third_item && snap.third_item.notes">
+        <div class="mt-4 rounded-xl bg-slate-950/90 border border-slate-800 p-3 text-sm text-amber-200">
+          <strong class="uppercase text-xs text-amber-400 block mb-0.5">Uwagi techniczne:</strong>
+          <span x-text="snap.third_item.notes"></span>
+        </div>
+      </template>
+    </section>
+  </div>
+
+  <!-- Remaining Queue with Notes -->
+  <section class="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden flex-1">
+    <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+      <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Pełna kolejka kulis (z uwagami technicznymi)</h3>
+    </div>
+    <div class="divide-y divide-slate-800/80">
+      <template x-for="(item, idx) in snap.items" :key="item.id">
+        <div class="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3"
+          :class="{
+            'bg-emerald-500/10': item.status === 'ACTIVE',
+            'opacity-40': item.status === 'DONE' || item.status === 'SKIPPED'
+          }">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="font-mono text-xs text-slate-500 w-6" x-text="(idx+1)+'.'"></span>
+            <span class="font-mono text-sm font-bold text-amber-300 w-14" x-text="'~' + item.estimated_start_str"></span>
+            <div class="min-w-0">
+              <span class="font-bold text-white" x-text="item.performer_name"></span>
+              <span class="text-sm text-slate-400 ml-2" x-show="item.piece_title" x-text="item.piece_title"></span>
+            </div>
+          </div>
+          <div class="flex items-center gap-3">
+            <span x-show="item.notes" class="px-2.5 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs font-medium" x-text="item.notes"></span>
+            <span class="text-xs font-semibold text-slate-400" x-text="item.status_label"></span>
+          </div>
+        </div>
+      </template>
+    </div>
+  </section>
+</div>
+
+<script>
+function backstageDisplay(initialSnap) {
+  return {
+    snap: initialSnap,
+    skewMs: Date.now() - Date.parse(initialSnap.server_now_iso),
+    nowMs: Date.now(),
+    clockStr: initialSnap.server_clock_str,
+
+    init() {
+      const es = new EventSource('/api/stream/' + this.snap.slug + '?view=backstage');
+      es.addEventListener('state', (e) => {
+        const next = JSON.parse(e.data);
+        this.snap = next;
+        this.skewMs = Date.now() - Date.parse(next.server_now_iso);
+      });
+      setInterval(() => {
+        this.nowMs = Date.now() - this.skewMs;
+        const d = new Date(this.nowMs);
+        this.clockStr = d.toLocaleTimeString('pl-PL', { timeZone: 'Europe/Warsaw', hour12: false });
+      }, 1000);
+    },
+
+    get elapsedSec() {
+      if (!this.snap.active_item || !this.snap.active_item.actual_start_iso) return 0;
+      const startMs = Date.parse(this.snap.active_item.actual_start_iso);
+      return Math.max(0, Math.floor((this.nowMs - startMs) / 1000));
+    },
+
+    get isOverrun() {
+      if (!this.snap.active_item) return false;
+      return this.elapsedSec > this.snap.active_item.planned_duration_minutes * 60;
+    },
+
+    get timerText() {
+      if (!this.snap.active_item) return '';
+      const planned = this.snap.active_item.planned_duration_minutes * 60;
+      const diff = planned - this.elapsedSec;
+      const fmt = (sec) => {
+        const a = Math.abs(sec);
+        return String(Math.floor(a / 60)).padStart(2, '0') + ':' + String(a % 60).padStart(2, '0');
+      };
+      if (diff >= 0) {
+        return 'Pozostało ' + fmt(diff);
+      }
+      return 'PRZEKROCZENIE +' + fmt(diff);
+    }
+  };
+}
+</script>
+{{ end }}
